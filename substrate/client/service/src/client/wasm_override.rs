@@ -36,7 +36,8 @@
 //! required to overrides multiple runtimes, multiple WASM blobs matching each of the spec versions
 //! needed must be provided in the given directory.
 
-use sc_executor::RuntimeVersionOf;
+use sc_executor::{read_embedded_version, RuntimeVersionOf};
+use sc_executor_common::runtime_blob::RuntimeBlob;
 use sp_blockchain::Result;
 use sp_core::traits::{FetchRuntimeCode, RuntimeCode, WrappedRuntimeCode};
 use sp_state_machine::BasicExternalities;
@@ -228,6 +229,14 @@ impl WasmOverride {
 	where
 		E: RuntimeVersionOf,
 	{
+		// The embedded `runtime_version` section can be read without compiling the
+		// runtime, which keeps startup fast for directories with many overrides.
+		// Blobs without the section fall back to executing `Core_version`.
+		if let Ok(blob) = RuntimeBlob::uncompress_if_needed(code) {
+			if let Ok(Some(version)) = read_embedded_version(&blob) {
+				return Ok(version)
+			}
+		}
 		let mut ext = BasicExternalities::default();
 		executor
 			.runtime_version(
